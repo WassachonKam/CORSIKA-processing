@@ -3,12 +3,12 @@ import pandas as pd
 import numpy as np
 
 
-threshR = 200 # minimum radius in meters
+threshR = 1000 # minimum radius in meters
 Xmaxfiltering = True # apply Xmax underground removal
 NmuNorm = False # apply Nmu normalization
-RingArea = False
-area_m2 = 20 # area of the ring in m^2
-gamma_p = 'half-constant' # 'interpolation' or 'constant' or 'half-constant' for gamma interaction probability
+RingArea = True
+area_m2 = 100 # area of the ring in m^2
+gamma_p = 'interpolation' # 'interpolation' or 'constant' or 'half-constant' for gamma interaction probability
 
 gamma_p_label = {
     'constant': '_constgammaP',
@@ -19,28 +19,28 @@ gamma_p_label = {
 def load_data_as_df (p, e, sin2theta, threshR, Xmaxfiltering, RingArea):
 
     # file path
-    fMuon = f'GroundTotalParticles/{p}_{e}_{sin2theta}.npz'
+    # fMuon = f'GroundTotalParticles/{p}_{e}_{sin2theta}.npz'
     fXmax = f'Xmax/{p}_{e}_sin2_{sin2theta}.dat'
     fRadE = f'radEnergy/norm_sintheta2/{p}_{e}_{sin2theta}.npz'
-    fEdep = f'TotalEdepScint/{threshR}m/{p}_{e}_{sin2theta}{gamma_p_label}.npz'
+    fNscint = f'TotalEdepScint/{threshR}m/{p}_{e}_{sin2theta}{gamma_p_label}.npz'
     
     if RingArea:
-        fEdep = f'TotalEdepScint/{threshR}m/RingArea/{area_m2}sqm/{p}_{e}_{sin2theta}.npz'
+        fNscint = f'TotalEdepScint/{threshR}m/RingArea/{area_m2}sqm/{p}_{e}_{sin2theta}.npz'
     
     # load data
     fileRadE = np.load(fRadE, allow_pickle=True)
-    fileMuon = np.load(fMuon, allow_pickle= True)
-    fileEdep = np.load(fEdep, allow_pickle=True)
+    # fileMuon = np.load(fMuon, allow_pickle= True)
+    fileNscint = np.load(fNscint, allow_pickle=True)
     fileXmax = np.loadtxt(fXmax)
 
     # determine parameters
-    energy = fileEdep["primaryE"] #  primary particle energy in GeV
+    energy = fileNscint["primaryE"] #  primary particle energy in GeV
     Xmax  = fileXmax[:,6] # Xmax 
     Nep_Xmax  = fileXmax[:,5] # number of total +-e at Xmax
-    Ne_ground = fileMuon['nEP'] # number of total +-mu at ground
-    Nmu_ground = fileMuon['nMu'] # number of total +-mu at ground
-    zenith = fileMuon['zenith'] # zenith angle in rad
-    Edep = fileEdep["Edep_tot"] # Nscint number of total scintillation photons
+    Ne_ground = fileNscint['nEP_true'] # number of total +-mu at ground
+    Nmu_ground = fileNscint['nMu_true'] # number of total +-mu at ground
+    zenith = fileNscint['zenith'] # zenith angle in rad
+    Nscint = fileNscint["Nscint_tot"] # Nscint number of total scintillation photons
     RadE = fileRadE['radE_filtered(eV)']/1e9 #Erad in GeV
     alpha = fileRadE['alpha'] # angle between shower and magntic field
 
@@ -61,7 +61,7 @@ def load_data_as_df (p, e, sin2theta, threshR, Xmaxfiltering, RingArea):
         'costheta': costheta[mask],             # cos(zenith)
         'Xmax': Xmax[mask],                     # Xmax
         'sinalpha': sinalpha[mask],             # sin(alpha), alpha = angle between shower and magntic field
-        'Edep': Edep[mask],                     # number of total scintillation photons
+        'Nscint': Nscint[mask],                     # number of total scintillation photons
         'Erad': RadE[mask],                     # radiation energy in eV
         'Nmu': Nmu_ground[mask],                # number of muon at ground
         'Ne' : Nep_Xmax[mask],                  # number of electron and positron at Xmax
@@ -74,7 +74,9 @@ def load_data_as_df (p, e, sin2theta, threshR, Xmaxfiltering, RingArea):
 
 particles = ['proton', 'iron', 'helium', 'oxygen']
 energies =  [f"lgE_{x/10:.1f}" for x in range(160,181)]
-sin2thetas = [x/10 for x in range(0, 10)]
+# sin2thetas = [x/10 for x in range(0, 10)]
+sin2thetas = [x/10 for x in range(2, 4)] # only 0.2 and 0.3 for now
+print(sin2thetas)
 
 all_df = []
 print('starting to download files')
@@ -84,7 +86,7 @@ for p in particles:
             try:
                 df_bin = load_data_as_df (p, e, z, threshR, Xmaxfiltering, RingArea = RingArea)
                 all_df.append(df_bin)
-            except FileNotFoundError:
+            except (FileNotFoundError, KeyError):
                 continue 
 
 # gather all bins into one big data frame

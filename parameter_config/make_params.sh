@@ -4,7 +4,8 @@
 
 OUT="${1:-params_all.txt}"
 
-PRIMARIES=(proton iron helium oxygen)
+#PRIMARIES=(proton iron helium oxygen)
+PRIMARIES=(proton iron)
 
 # lgE from 16.0 to 18.0 in steps of 0.1 (stored as integers x10 to avoid float drift)
 LGE_MIN=160

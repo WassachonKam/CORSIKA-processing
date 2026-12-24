@@ -18,7 +18,7 @@ import random
 import os
 from scipy.interpolate import interp1d
  
-
+   
 ############################# FUNCTIONS AND CONSTANTS #############################
 
 # kinetic energy 
@@ -75,16 +75,15 @@ class ScintillatorResponse:
 
 ############################# DATA PREPARATION #############################
 
+gamma_p = 'interpolation' # 'interpolation' or 'constant' or 'half-constant' for gamma interaction probability
+R_in_m  = 1000                                  # inner radius [m]
+Ring_Area = True # True: use ring area with minR inner radius, False: use total outer area 
 
-R_in_m  = 200                                   # inner radius [m]
 area_m2 = 100                                     # ring area [m^2]
 R_out_m = np.sqrt(R_in_m**2 + area_m2 / np.pi)    # ≈ 300.00265 m
 m_to_cm = 100.0
 R_in, R_out = R_in_m * m_to_cm, R_out_m * m_to_cm # in cm, same units as x, y
 minR = R_in                                       # minimum R in cm, used in the else branch
-
-Ring_Area = True # True: use ring area with minR inner radius, False: use total outer area 
-gamma_p = 'interpolation' # 'interpolation' or 'constant' or 'half-constant' for gamma interaction probability
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-p", "--particle", type=str, help="Primary particle type")
@@ -101,10 +100,14 @@ print(f"processing deposited energy {primary} {energy} {sin2theta}")
 # dictionary for storing data
 all_data = {
             "primaryE": [],
-            "Edep_e": [],
-            "Edep_mu": [],
-            "Edep_epm": [],
-            "Edep_tot": []
+            "run": [],
+            "Nscint_e": [],
+            "Nscint_mu": [],
+            "Nscint_epm": [],
+            "Nscint_tot": [],
+            "nMu_true": [],
+            "nEP_true": [],
+            "zenith": []
 
         }
 
@@ -122,6 +125,7 @@ for run in range(runmin, runmax+1):
     file_input = (f"/data/sim/IceCubeUpgrade/CosmicRay/Radio/coreas/data/continuous/star-pattern/{primary}/{energy}/sin2_{sin2theta}/{run:06d}/SIM{run:06d}.inp")
 
     try:
+        thetap, primE = np.nan, np.nan
         with open(file_input) as f:
             for line in f:
                 parts = line.split()
@@ -144,8 +148,12 @@ for run in range(runmin, runmax+1):
             all_data[key].append(np.nan)
         continue
 
+    # zenith angle for normalization
+    theta = np.deg2rad(thetap)
 
     all_data["primaryE"].append(primE)
+    all_data["zenith"].append(theta)
+    all_data["run"].append(run)
 
     # get the particle info
     # print(event.particles.dtype.names)
@@ -179,16 +187,18 @@ for run in range(runmin, runmax+1):
     else:
         for name, (pid, mass) in particles.items():
             idx = particle_id == pid    # index which particle == particle ID
-            mask = R(x[idx], y[idx]) > minR   # minimum R in cm
+            mask = R(x[idx], y[idx]) >= minR   # minimum R in cm
             Ek_data[name]     = Ekin(px[idx], py[idx], pz[idx], mass)[mask]
             weight_data[name] = weight[idx][mask]
 
     Ek_gamma, Ek_e_plus, Ek_e_min, Ek_mu_plus, Ek_mu_min = Ek_data['gamma'], Ek_data['e+'], Ek_data['e-'], Ek_data['mu+'], Ek_data['mu-']
     weight_gamma, weight_e_plus, weight_e_min, weight_mu_plus, weight_mu_min = weight_data['gamma'], weight_data['e+'], weight_data['e-'], weight_data['mu+'], weight_data['mu-']
 
-    # zenith angle for normalization
-    theta = np.deg2rad(thetap)
-    
+    nMupm = weight_mu_plus.sum() + weight_mu_min.sum() # number of total +-muon at ground
+    nEpm = weight_e_plus.sum() + weight_e_min.sum() # number of total +-e at ground
+    all_data["nMu_true"].append(nMupm)
+    all_data["nEP_true"].append(nEpm) # number of total +-e at ground
+
     ############################# SCINTILLATOR RESPONSE #############################   
 
     total_Edep_all = 0 
@@ -268,7 +278,8 @@ for run in range(runmin, runmax+1):
         E_kin_GeV = np.array(Ek_all, dtype=float)
         E_dep_MeV = np.array(Edep_all, dtype=float)
         log_ekin  = np.log10(E_kin_GeV)
-        log_edep  = np.log10(E_dep_MeV) / np.cos(theta)
+        # log_edep  = np.log10(E_dep_MeV) / np.cos(theta)
+        log_edep  = np.log10(E_dep_MeV/np.cos(theta)) 
 
         if particle == 'gamma':
 
@@ -311,10 +322,10 @@ for run in range(runmin, runmax+1):
         total_Edep = sum(weightedEdep) # total deposited energy of every particles shared the same type
         total_Edep_all += total_Edep # total deposited energy of every particles types
 
-        if particle == 'e-': all_data["Edep_e"].append(total_Edep) 
-        elif particle == 'mu+': all_data["Edep_mu"].append(total_Edep)
+        if particle == 'e-': all_data["Nscint_e"].append(total_Edep) 
+        elif particle == 'mu+': all_data["Nscint_mu"].append(total_Edep)
 
-    all_data["Edep_tot"].append(total_Edep_all)
+    all_data["Nscint_tot"].append(total_Edep_all)
     print("run: ", run, "Total Nscint: ", total_Edep_all)
 
 output_dir = f"/data/user/wkammeem/CORSIKA/TotalEdepScint/{R_in_m}m"

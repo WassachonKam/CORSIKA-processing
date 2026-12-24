@@ -5,6 +5,8 @@ import numpy as np
 import argparse
 import os
 
+def R(x,y):
+    return np.sqrt(x**2 + y**2)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-p", "--particle", type=str, help="Primary particle type")
@@ -60,7 +62,11 @@ for i in range(0,200):
                 idx_mu = np.where((particle_id == 5) | (particle_id == 6))
                 idx_epm = np.where((particle_id == 2) | (particle_id == 3))
                 idx_electron = np.where((particle_id == 3))
-                
+
+                # mask = R(x[idx_mu], y[idx_mu]) >= 200e2  # minimum R in cm
+                # weight_mu = weight[idx_mu][mask]
+                # nMupm = weight_mu.sum() # number of total +-muon at ground
+
                 nMupm = weight[idx_mu].sum() # number of total +-muon at ground
                 nEpm = weight[idx_epm].sum() # number of total +-e at ground
                 nElectron = weight[idx_electron].sum() # number of total electron at ground

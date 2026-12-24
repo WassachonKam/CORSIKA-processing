@@ -17,13 +17,15 @@ from scipy.optimize import curve_fit
 from scipy.interpolate import griddata
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 import textwrap
+from matplotlib import gridspec
+from matplotlib.lines import Line2D
 
 #%% parameter setting
 #=====================================
 # set primary particle parameters
 #=====================================
 
-primary = "proton"
+primary = "iron"
 energy = "lgE_18.0"
 sin2theta = "0.2"
 runnum = 0
@@ -38,6 +40,7 @@ fp_inp = lambda primary, energy, sin2theta, runnum: f'{rawdata}/{primary}/{energ
 fp_radio = lambda primary, energy, sin2theta, runnum, ant: f'{rawdata}/{primary}/{energy}/sin2_{sin2theta}/{runnum:06d}/SIM{runnum:06d}_coreas/raw_ant_{ant}.dat'
 fp_Nmu = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_mupm.npz'
 fp_Ne = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_epm.npz'
+fp_Ngamma = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_gamma.npz'
 fp_Nelectron = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_electron.npz'
 fp_groundTot = lambda primary, energy, sin2theta: f'GroundTotalParticles/{primary}_{energy}_{sin2theta}.npz'
 fp_RadE = lambda primary, energy, sin2theta: f'radEnergy/raw/{primary}_{energy}_{sin2theta}.npz'
@@ -771,7 +774,7 @@ def GetConstFromRegression2(ThreshR, filteringXmax, RingArea, area_m2, gammaProb
 				continue
 			
 			# define parameters
-			Edep = df_mask['Edep']
+			Nscint = df_mask['Nscint']
 			Erad = df_mask['Erad']
 			Xmax = df_mask['Xmax']
 			Ne_ground = df_mask['Ne_ground']
@@ -784,7 +787,7 @@ def GetConstFromRegression2(ThreshR, filteringXmax, RingArea, area_m2, gammaProb
 	
 			# fitting 
 			X_Nmu_Ne = (Ne_ground, Nmu_ground)
-			popt, pcov = curve_fit(linearEdep, X_Nmu_Ne, Edep)
+			popt, pcov = curve_fit(linearEdep, X_Nmu_Ne, Nscint)
 			perr = np.sqrt(np.diag(pcov))
 			alpha, beta = popt
 			alpha_sd, beta_sd = perr[0], perr[1] 
@@ -797,7 +800,7 @@ def GetConstFromRegression2(ThreshR, filteringXmax, RingArea, area_m2, gammaProb
 			perr3 = np.sqrt(np.diag(pcov3))
 			delta, A, delta_sd, A_sd = popt3[0], popt3[1], perr3[0], perr3[1]
 
-			Nmu_pred  = Pred_Nmu(alpha, beta, delta, gamma, A, b, Edep, Erad, dXmax)
+			Nmu_pred  = Pred_Nmu(alpha, beta, delta, gamma, A, b, Nscint, Erad, dXmax)
 
 			# mask_Nmu_pred = (Nmu_pred < 10) & (Nmu_pred > 0)
 			# Nmu_pred = Nmu_pred[mask_Nmu_pred]
@@ -837,7 +840,7 @@ def GetConstFromRegression2(ThreshR, filteringXmax, RingArea, area_m2, gammaProb
 					continue
 				
 				# define parameters
-				Edep = df_mask['Edep']
+				Nscint = df_mask['Nscint']
 				Erad = df_mask['Erad']
 				Xmax = df_mask['Xmax']
 				Nmu_ground = df_mask['Nmu']
@@ -845,11 +848,12 @@ def GetConstFromRegression2(ThreshR, filteringXmax, RingArea, area_m2, gammaProb
 				Xv = X0/ costheta
 				dXmax = Xv - Xmax
 				Nmu_pred = Pred_Nmu(alpha, beta, delta
-				, gamma , A, b , Edep, Erad, dXmax)
-				
+				, gamma , A, b , Nscint, Erad, dXmax)
+
 				Nmu_ground = np.log10(Nmu_ground)
 				Nmu_pred = np.log10(Nmu_pred)
 				
+
 				residual = Nmu_ground - Nmu_pred
 				bias = np.mean(residual)
 				reso = np.std(residual)
@@ -1013,9 +1017,9 @@ def pltNpar(parx, pary, parw, ptype): # number of particles on x, and y axes wit
 	# ax1.set_aspect('equal')
 	ax1.set_xlabel('x (m)')
 	ax1.set_ylabel('y (m)')
-	ax1.set_xlim(-1000, 1000)
-	ax1.set_ylim(-1000, 1000)
-	
+	ax1.set_xlim(-10000, 10000)
+	ax1.set_ylim(-10000, 10000)
+
 	ax2 = fig.add_subplot(gs[0, 0], sharex=ax1)
 	counts_par, bins_par, _ = ax2.hist(parx, bins=25,  weights = parw, histtype = hist, label = rf'${ptype}^{{\pm}}$')
 	ax2.set_ylabel('particle number')
@@ -1039,16 +1043,89 @@ def pltNpar(parx, pary, parw, ptype): # number of particles on x, and y axes wit
 	
 	# Text box
 	fig.text(
-		0.79, 0.79,                   
-		rf'Total ${label}^{{\pm}}$' + '\n' + f'{counts_par.sum():.2e}',
-		ha='center',
-		va='center',
-		bbox=dict(boxstyle='round', facecolor='white', alpha=0.8)
+		0.68, 0.79,                   
+		rf'{primary}' +'\n' + rf'{energy}' + '\n' + rf'sin²θ = {sin2theta}' + '\n' +  f'Total ${label}^{{\pm}}$ = {counts_par.sum():.2e}',
+		ha='left',
+		va='center'
+		# bbox=dict(boxstyle='round', facecolor='white', alpha=0.8)
 	)
 	
 	plt.show()
 	
-	
+# linestyle and legend label for each particle type
+PSTYLE = {
+    'gamma':    (':',  r'$\gamma$'),
+    'electron': ('--', r'$e$'),
+    'muon':     ('-',  r'$\mu$'),
+}
+
+def radial_density(parx, pary, parw, bins):
+    """Weighted number of particles per m^2 in rings between bins[i] and bins[i+1]."""
+    r = np.hypot(parx, pary)
+    counts, _ = np.histogram(r, bins=bins, weights=parw)
+    area = np.pi * (bins[1:]**2 - bins[:-1]**2)      # ring area (m^2)
+    return counts / area
+
+
+def pltDensity(showers, ptypes=('gamma', 'electron', 'muon'),
+               rmin=10, rmax=1e3, nbins=40, ratio=None):
+    """
+    showers : dict, one entry per primary, e.g.
+        {'Fe': {'color': 'blue', 'gamma': (x, y, w), 'electron': (x, y, w), 'muon': (x, y, w)},
+         'p' : {'color': 'red',  'gamma': (x, y, w), 'electron': (x, y, w), 'muon': (x, y, w)}}
+    ratio   : (numerator, denominator) keys of `showers`; defaults to the first two.
+    """
+    bins = np.logspace(np.log10(rmin), np.log10(rmax), nbins + 1)
+
+    fig = plt.figure(figsize=(7, 5.5))
+    gs = gridspec.GridSpec(2, 1, height_ratios=[2.5, 1], hspace=0)
+    ax1 = fig.add_subplot(gs[0])
+    ax2 = fig.add_subplot(gs[1], sharex=ax1)
+
+    # ---- top panel: density vs r ----
+    rho = {}
+    for name, sh in showers.items():
+        for p in ptypes:
+            if p not in sh:
+                continue
+            x, y, w = sh[p]
+            d = radial_density(x, y, w, bins)
+            rho[(name, p)] = d
+            ax1.stairs(np.where(d > 0, d, np.nan), bins,
+                       color=sh['color'], ls=PSTYLE[p][0], lw=1.5)
+
+    ax1.set_xscale('log')
+    ax1.set_yscale('log')
+    ax1.set_ylabel(r'$\rho\,(\mathrm{m^{-2}})$')
+    plt.setp(ax1.get_xticklabels(), visible=False)
+
+    # two legends: linestyle = particle type, colour = primary
+    leg1 = ax1.legend(handles=[Line2D([], [], color='gray', ls=PSTYLE[p][0], label=PSTYLE[p][1])
+                               for p in ptypes],
+                      loc='upper right', frameon=False, handlelength=3)
+    ax1.add_artist(leg1)
+    ax1.legend(handles=[Line2D([], [], color=sh['color'], label=name)
+                        for name, sh in showers.items()],
+               loc='lower right', handlelength=3)
+
+    # ---- bottom panel: ratio ----
+    num, den = ratio if ratio else list(showers)[:2]
+    for p in ptypes:
+        if (num, p) not in rho or (den, p) not in rho:
+            continue
+        a, b = rho[(num, p)], rho[(den, p)]
+        rat = np.divide(a, b, out=np.full_like(a, np.nan), where=b > 0)
+        ax2.stairs(rat, bins, color=showers[num]['color'], ls=PSTYLE[p][0], lw=1.5)
+    ax2.axhline(1, color=showers[den]['color'], lw=1.5)
+
+    ax2.set_xlabel('r (m)')
+    ax2.set_ylabel(f'{num} / {den}')
+    ax2.set_xlim(rmin, rmax)
+
+    for ax in (ax1, ax2):
+        ax.tick_params(which='both', direction='in', top=True, right=True)
+
+    plt.show()
 # plot radius vs energy fluence
 def pltef(vxB, vxvxB, ef, eff, method, xmin,xmax, scale, primary, energy, sin2theta):
 	vxB = np.asarray(vxB)
@@ -1896,9 +1973,9 @@ def pltEdepEprim(primary, threshR):
 				dataScint = np.load(fileScint)
 
 				x = dataScint["primaryE"]
-				y1 = dataScint["Edep_e"]
-				y2 = dataScint["Edep_mu"]
-				y3 = dataScint["Edep_tot"]
+				y1 = dataScint["Nscint_e"]
+				y2 = dataScint["Nscint_mu"]
+				y3 = dataScint["Nscint_tot"]
 
 				
 				sc2 = plt.scatter(x,y2, color = 'yellowgreen', s = s, alpha = alpha)
@@ -2163,7 +2240,7 @@ def plt_recon_res (df_Nmu, filteringXmax, ThreshR, sin2, RingArea, area_m2, gamm
 						nmu_p  = df_Nmu[mask_p]['Nmu_true'].values[0]   # scalar
 						nmu_fe = df_Nmu[mask_fe]['Nmu_true'].values[0]  # scalar
 						sep = abs(nmu_fe - nmu_p)
-						# ax3.scatter(np.log10(e) + 9, sep, color='black', marker='D', s= 30, zorder = 5)
+						ax3.scatter(np.log10(e) + 9, sep, color='black', marker='D', s= 30, zorder = 5)
 						
 	
 						
@@ -2195,7 +2272,7 @@ def plt_recon_res (df_Nmu, filteringXmax, ThreshR, sin2, RingArea, area_m2, gamm
 	ax.set_xlabel(x_label)
 	ax.set_ylabel(rf'$\mathrm{{log}}(N_{{\mu^{{\pm}}}}^{{true}}) - \mathrm{{log}}(N_{{\mu^{{\pm}}}}^{{recon}})$')
 	ax.set_title(f'')
-	ax.set_ylim(-0.23,0.23)
+	# ax.set_ylim(-0.23,0.23)
 	ax.hlines(y= 0, xmin = min(energy_all), xmax= max(energy_all), colors = 'k', linestyles =  '--')
 	ax.minorticks_on()
 
@@ -2210,14 +2287,14 @@ def plt_recon_res (df_Nmu, filteringXmax, ThreshR, sin2, RingArea, area_m2, gamm
 
 	
 	fig3.suptitle(titlelabel + '\n' + zenith_label)
-	# leg_pfe = ax3.legend(handles=[pfe_handle], bbox_to_anchor=(1.01, 0.1), loc='upper left')
-	# ax3.add_artist(leg_pfe)
+	leg_pfe = ax3.legend(handles=[pfe_handle], bbox_to_anchor=(1.01, 0.1), loc='upper left')
+	ax3.add_artist(leg_pfe)
 	leg3 = ax3.legend(bbox_to_anchor=(1.01, 1), handles=handle_SD_true, loc='upper left', title= f"log($N_{{\\mu}}^{{true}}$)")
 	ax3.add_artist(leg3)
 	ax3.legend(bbox_to_anchor=(1.01, 0.55), handles=handle_SD_reco, loc='upper left', title= f"log($N_{{\\mu}}^{{recon}}$) - log($N_{{\\mu}}^{{true}}$)")
 	ax3.set_xlabel(x_label)
 	# ax3.set_ylim(0,0.18)
-	ax3.set_ylim(0,0.7)
+	# ax3.set_ylim(0,0.72)
 	# ax3.set_ylabel(rf'$\mathrm{{\sigma_{{log(N_{{\mu}}^{{true}})}}}}$')
 	ax3.set_ylabel(rf'width ($\mathrm{{\sigma}}$)')
 	ax3.minorticks_on()
@@ -2481,7 +2558,7 @@ def pltSpecificBinFit(sin2_bin, lgE_bin_GeV, particle, filteringXmax, ThreshR,
 			Ne_ground = 10 ** (df['Ne_ground'])
 			Nmu_ground = 10 ** (df['Nmu'])
 			RadE = 10 ** (df['Erad'])
-			Edep = 10 ** (df['Edep'])
+			Edep = 10 ** (df['Nscint'])
 			costheta = df['costheta']
 
 			sin2_index = np.digitize([sin2_bin], zenith_bins)[0]
@@ -2494,7 +2571,7 @@ def pltSpecificBinFit(sin2_bin, lgE_bin_GeV, particle, filteringXmax, ThreshR,
 			Ne_ground = fileground['nEP']
 			Nmu_ground = fileground['nMu']
 			RadE = fileRadE['radE_filtered(eV)']
-			Edep = fileEdep['Edep_tot']
+			Edep = fileEdep['Nscint_tot']
 			costheta = np.cos(fileground['zenith'])
 			combined_mask = (Xmax <= X0 / costheta) & (Xmax >= 0)
 
@@ -2703,22 +2780,22 @@ def pltSpecificBinFit(sin2_bin, lgE_bin_GeV, particle, filteringXmax, ThreshR,
 		figs['edep'] = fig3
 
 		# ------------------------------------------- optional: the 3-D scatter
-		if show_3d:
-			fig4 = plt.figure(figsize=(8, 8))
-			ax4 = fig4.add_subplot(projection='3d')
-			ax4.set_box_aspect(None, zoom=0.88)
-			ax4.zaxis.set_rotate_label(False)
-			shades = ['#86b6ef', '#3987e5', '#256abf', '#104281']  # ordinal by mass
-			for p, c in zip(particle, shades):
-				d = D[p]
-				ax4.scatter(d['Nmu_ground'], d['Ne_ground'], d['Edep'],
-				            color=c, s=14, lw=0.3, edgecolor=SURF, label=p,
-				            depthshade=False)
-			ax4.set_title(bin_str)
-			ax4.set_xlabel(str_Nmu_ground)
-			ax4.set_ylabel(str_Ne_ground)
-			ax4.set_zlabel('Edep (GeV)', labelpad=10, rotation=90)
-			ax4.legend(loc='upper left')
-			figs['edep3d'] = fig4
+		# if show_3d:
+		# 	fig4 = plt.figure(figsize=(8, 8))
+		# 	ax4 = fig4.add_subplot(projection='3d')
+		# 	ax4.set_box_aspect(None, zoom=0.88)
+		# 	ax4.zaxis.set_rotate_label(False)
+		# 	shades = ['#86b6ef', '#3987e5', '#256abf', '#104281']  # ordinal by mass
+		# 	for p, c in zip(particle, shades):
+		# 		d = D[p]
+		# 		ax4.scatter(d['Nmu_ground'], d['Ne_ground'], d['Edep'],
+		# 		            color=c, s=14, lw=0.3, edgecolor=SURF, label=p,
+		# 		            depthshade=False)
+		# 	ax4.set_title(bin_str)
+		# 	ax4.set_xlabel(str_Nmu_ground)
+		# 	ax4.set_ylabel(str_Ne_ground)
+		# 	ax4.set_zlabel('Edep (GeV)', labelpad=10, rotation=90)
+		# 	ax4.legend(loc='upper left')
+		# 	figs['edep3d'] = fig4
 
 	return figs
