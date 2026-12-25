@@ -38,10 +38,10 @@ fp_long = lambda primary, energy, sin2theta, runnum: f'{rawdata}/{primary}/{ener
 fp_list = lambda primary, energy, sin2theta, runnum: f'{rawdata}/{primary}/{energy}/sin2_{sin2theta}/{runnum:06d}/SIM{runnum:06d}.list'
 fp_inp = lambda primary, energy, sin2theta, runnum: f'{rawdata}/{primary}/{energy}/sin2_{sin2theta}/{runnum:06d}/SIM{runnum:06d}.inp'
 fp_radio = lambda primary, energy, sin2theta, runnum, ant: f'{rawdata}/{primary}/{energy}/sin2_{sin2theta}/{runnum:06d}/SIM{runnum:06d}_coreas/raw_ant_{ant}.dat'
-fp_Nmu = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_mupm.npz'
-fp_Ne = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_epm.npz'
-fp_Ngamma = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_gamma.npz'
-fp_Nelectron = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_electron.npz'
+# fp_Nmu = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_mupm.npz'
+# fp_Ne = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_epm.npz'
+# fp_Ngamma = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_gamma.npz'
+# fp_Nelectron = lambda primary, energy, sin2theta, runnum: f'Particles/{primary}/{energy}/sin2_{sin2theta}/DAT{runnum:06d}_electron.npz'
 fp_groundTot = lambda primary, energy, sin2theta: f'GroundTotalParticles/{primary}_{energy}_{sin2theta}.npz'
 fp_RadE = lambda primary, energy, sin2theta: f'radEnergy/raw/{primary}_{energy}_{sin2theta}.npz'
 fp_RadE_norm2 = lambda primary, energy, sin2theta: f'radEnergy/norm_sintheta2/{primary}_{energy}_{sin2theta}.npz'
@@ -1001,131 +1001,6 @@ class textboxes:
 			fontsize=11
 		)
 		
-# plot particle number
-def pltNpar(parx, pary, parw, ptype): # number of particles on x, and y axes with weight and label ('muon', 'electron')
-
-	if ptype == 'muon': label = '\mu'
-	elif ptype == 'electron': label = 'e'
-		
-	hist = 'step'
-	fig = plt.figure(figsize=(7,7))
-	gs = gridspec.GridSpec(2, 2, width_ratios=[2.5,1], height_ratios=[1,2.5],
-						   wspace=0.05, hspace=0.05)
-	
-	ax1 = fig.add_subplot(gs[1, 0])
-	h = ax1.hist2d(parx, pary, bins=50, weights = parw, norm=LogNorm(), label = ptype)
-	# ax1.set_aspect('equal')
-	ax1.set_xlabel('x (m)')
-	ax1.set_ylabel('y (m)')
-	ax1.set_xlim(-10000, 10000)
-	ax1.set_ylim(-10000, 10000)
-
-	ax2 = fig.add_subplot(gs[0, 0], sharex=ax1)
-	counts_par, bins_par, _ = ax2.hist(parx, bins=25,  weights = parw, histtype = hist, label = rf'${ptype}^{{\pm}}$')
-	ax2.set_ylabel('particle number')
-	ax2.set_yscale('log')
-	# plt.legend()
-	
-	ax3 = fig.add_subplot(gs[1, 1], sharey=ax1)
-	ax3.hist(pary, bins=25, orientation='horizontal',  weights = parw, histtype = hist, label = rf'${ptype}^{{\pm}}$')
-	ax3.set_xlabel('particle number')
-	ax3.set_xscale('log')
-	# plt.legend()
-	
-	# Optional: remove ticks on shared axes for cleanliness
-	plt.setp(ax2.get_xticklabels(), visible=False)
-	plt.setp(ax3.get_yticklabels(), visible=False)
-	
-	cbar_ax = fig.add_axes([0.12, -0.02, 0.5, 0.02])  # adjust numbers to move/resize
-	cbar = fig.colorbar(h[3], cax=cbar_ax, orientation='horizontal')
-	cbar.set_label(r'$\mu^{\pm}$ counts')
-	
-	
-	# Text box
-	fig.text(
-		0.68, 0.79,                   
-		rf'{primary}' +'\n' + rf'{energy}' + '\n' + rf'sin²θ = {sin2theta}' + '\n' +  f'Total ${label}^{{\pm}}$ = {counts_par.sum():.2e}',
-		ha='left',
-		va='center'
-		# bbox=dict(boxstyle='round', facecolor='white', alpha=0.8)
-	)
-	
-	plt.show()
-	
-# linestyle and legend label for each particle type
-PSTYLE = {
-    'gamma':    (':',  r'$\gamma$'),
-    'electron': ('--', r'$e$'),
-    'muon':     ('-',  r'$\mu$'),
-}
-
-def radial_density(parx, pary, parw, bins):
-    """Weighted number of particles per m^2 in rings between bins[i] and bins[i+1]."""
-    r = np.hypot(parx, pary)
-    counts, _ = np.histogram(r, bins=bins, weights=parw)
-    area = np.pi * (bins[1:]**2 - bins[:-1]**2)      # ring area (m^2)
-    return counts / area
-
-
-def pltDensity(showers, ptypes=('gamma', 'electron', 'muon'),
-               rmin=10, rmax=1e3, nbins=40, ratio=None):
-    """
-    showers : dict, one entry per primary, e.g.
-        {'Fe': {'color': 'blue', 'gamma': (x, y, w), 'electron': (x, y, w), 'muon': (x, y, w)},
-         'p' : {'color': 'red',  'gamma': (x, y, w), 'electron': (x, y, w), 'muon': (x, y, w)}}
-    ratio   : (numerator, denominator) keys of `showers`; defaults to the first two.
-    """
-    bins = np.logspace(np.log10(rmin), np.log10(rmax), nbins + 1)
-
-    fig = plt.figure(figsize=(7, 5.5))
-    gs = gridspec.GridSpec(2, 1, height_ratios=[2.5, 1], hspace=0)
-    ax1 = fig.add_subplot(gs[0])
-    ax2 = fig.add_subplot(gs[1], sharex=ax1)
-
-    # ---- top panel: density vs r ----
-    rho = {}
-    for name, sh in showers.items():
-        for p in ptypes:
-            if p not in sh:
-                continue
-            x, y, w = sh[p]
-            d = radial_density(x, y, w, bins)
-            rho[(name, p)] = d
-            ax1.stairs(np.where(d > 0, d, np.nan), bins,
-                       color=sh['color'], ls=PSTYLE[p][0], lw=1.5)
-
-    ax1.set_xscale('log')
-    ax1.set_yscale('log')
-    ax1.set_ylabel(r'$\rho\,(\mathrm{m^{-2}})$')
-    plt.setp(ax1.get_xticklabels(), visible=False)
-
-    # two legends: linestyle = particle type, colour = primary
-    leg1 = ax1.legend(handles=[Line2D([], [], color='gray', ls=PSTYLE[p][0], label=PSTYLE[p][1])
-                               for p in ptypes],
-                      loc='upper right', frameon=False, handlelength=3)
-    ax1.add_artist(leg1)
-    ax1.legend(handles=[Line2D([], [], color=sh['color'], label=name)
-                        for name, sh in showers.items()],
-               loc='lower right', handlelength=3)
-
-    # ---- bottom panel: ratio ----
-    num, den = ratio if ratio else list(showers)[:2]
-    for p in ptypes:
-        if (num, p) not in rho or (den, p) not in rho:
-            continue
-        a, b = rho[(num, p)], rho[(den, p)]
-        rat = np.divide(a, b, out=np.full_like(a, np.nan), where=b > 0)
-        ax2.stairs(rat, bins, color=showers[num]['color'], ls=PSTYLE[p][0], lw=1.5)
-    ax2.axhline(1, color=showers[den]['color'], lw=1.5)
-
-    ax2.set_xlabel('r (m)')
-    ax2.set_ylabel(f'{num} / {den}')
-    ax2.set_xlim(rmin, rmax)
-
-    for ax in (ax1, ax2):
-        ax.tick_params(which='both', direction='in', top=True, right=True)
-
-    plt.show()
 # plot radius vs energy fluence
 def pltef(vxB, vxvxB, ef, eff, method, xmin,xmax, scale, primary, energy, sin2theta):
 	vxB = np.asarray(vxB)
